@@ -10,6 +10,7 @@ struct NotificationSpec: Sendable {
     let subtitle: String?
     let sound: String?
     let groupID: String?
+    let contentImageURL: URL?
 }
 
 struct DeliveredItem: Sendable {
@@ -88,6 +89,13 @@ actor Notifier {
             content.threadIdentifier = groupID
         }
 
+        // Attach content image if provided
+        if let imageURL = spec.contentImageURL {
+            if let attachment = try? await Self.createImageAttachment(from: imageURL) {
+                content.attachments = [attachment]
+            }
+        }
+
         // Replace existing notification with the same group ID
         if let groupID = spec.groupID {
             let existing = await center.deliveredNotifications()
@@ -148,6 +156,65 @@ actor Notifier {
                 message: c.body.isEmpty ? nil : c.body,
                 deliveredAt: notification.date
             )
+        }
+    }
+
+    private static func createImageAttachment(from url: URL) async throws -> UNNotificationAttachment {
+        let fileURL: URL
+
+        if url.isFileURL {
+            fileURL = url
+        } else {
+            let tempDir = FileManager.default.temporaryDirectory
+            let fileName = url.lastPathComponent.isEmpty ? "notification-image.png" : url.lastPathComponent
+            let destinationURL = tempDir.appendingPathComponent(UUID().uuidString + "-" + fileName)
+
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let task = URLSession.shared.downloadTask(with: url) { localURL, _, error in
+                    if let error = error {
+                        continuation.resume(throwing: error)
+                        return
+                    }
+                    guard let localURL = localURL else {
+                        continuation.resume(throwing: NotifierError.deliveryFailed("Failed to download image"))
+                        return
+                    }
+                    do {
+                        try FileManager.default.moveItem(at: localURL, to: destinationURL)
+                        continuation.resume(returning: ())
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+                task.resume()
+            }
+            fileURL = destinationURL
+        }
+
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            throw NotifierError.deliveryFailed("Image file not found: \(fileURL.path)")
+        }
+
+        let typeHint = utiForFileExtension(fileURL.pathExtension)
+        let options: [String: Any]? = typeHint.map { [UNNotificationAttachmentOptionsTypeHintKey: $0] }
+
+        return try UNNotificationAttachment(
+            identifier: "content-image",
+            url: fileURL,
+            options: options
+        )
+    }
+
+    private static func utiForFileExtension(_ ext: String) -> String? {
+        switch ext.lowercased() {
+        case "jpg", "jpeg": return "public.jpeg"
+        case "png": return "public.png"
+        case "gif": return "com.compuserve.gif"
+        case "bmp": return "com.microsoft.bmp"
+        case "tiff", "tif": return "public.tiff"
+        case "heic", "heif": return "public.heic"
+        case "webp": return "org.webmproject.webp"
+        default: return nil
         }
     }
 }
@@ -244,6 +311,7 @@ struct NotifierArgs {
     var group: String? = nil
     var remove: String? = nil
     var list: String? = nil
+    var contentImage: String? = nil
     var terminalAlert: Bool = false
     var terminalAlertColor: String = "red"
 
@@ -281,6 +349,9 @@ struct NotifierArgs {
             case "--list":
                 i += 1; guard i < args.count else { missing(arg) }
                 opts.list = args[i]
+            case "--content-image":
+                i += 1; guard i < args.count else { missing(arg) }
+                opts.contentImage = args[i]
             case "--terminal-alert":
                 opts.terminalAlert = true
             case "--terminal-alert-color":
@@ -312,6 +383,7 @@ struct NotifierArgs {
           --message <text>           The notification body (required unless piped, --remove, or --list)
           --title <text>             Title (default: Terminal)
           --subtitle <text>          Subtitle
+          --content-image <path|URL> Image to display in the notification (local file or remote URL)
           --sound <name>             Sound name (e.g., Glass) or 'default'. See /System/Library/Sounds.
 
         GROUPING
@@ -415,12 +487,23 @@ enum MainFlow {
             TerminalAlert.flash(color: options.terminalAlertColor)
         }
 
+        let contentImageURL = options.contentImage.flatMap { path -> URL? in
+            if path.hasPrefix("http://") || path.hasPrefix("https://") {
+                return URL(string: path)
+            } else if path.hasPrefix("file://") {
+                return URL(string: path)
+            } else {
+                return URL(fileURLWithPath: path)
+            }
+        }
+
         let spec = NotificationSpec(
             message: message,
             title: options.title,
             subtitle: options.subtitle,
             sound: options.sound,
-            groupID: options.group
+            groupID: options.group,
+            contentImageURL: contentImageURL
         )
 
         try await notifier.requestAuthorization()

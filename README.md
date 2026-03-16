@@ -45,6 +45,7 @@ echo "msg" | terminal-notifier-next [options]
 | `--message <text>` | Notification body (required unless piped, `--remove`, or `--list`) |
 | `--title <text>` | Title (default: Terminal) |
 | `--subtitle <text>` | Subtitle |
+| `--content-image <path\|URL>` | Image to display in the notification (local file or remote URL) |
 | `--sound <name>` | Sound name (e.g. `Glass`) or `default`. See `/System/Library/Sounds`. |
 | `--group <id>` | Notifications with the same ID replace each other |
 | `--remove <id\|ALL>` | Remove delivered notification(s) |
@@ -64,6 +65,12 @@ echo "msg" | terminal-notifier-next [options]
 ```bash
 # Basic notification
 terminal-notifier-next --message "Build done" --title "CI" --sound default
+
+# With a content image (local file)
+terminal-notifier-next --message "Screenshot saved" --content-image ~/Desktop/screenshot.png
+
+# With a content image (remote URL)
+terminal-notifier-next --message "Check this out" --content-image https://example.com/image.jpg
 
 # Pipe output directly
 make build 2>&1 | tail -1 | terminal-notifier-next --title "Make"
