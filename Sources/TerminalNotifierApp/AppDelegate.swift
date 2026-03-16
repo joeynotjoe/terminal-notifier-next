@@ -32,12 +32,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     /// Called when the user interacts with a notification.
-    /// We do not handle click actions — just complete and exit.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping @Sendable () -> Void
     ) {
+        let userInfo = response.notification.request.content.userInfo
+
+        if let urlString = userInfo["openURL"] as? String,
+           let url = URL(string: urlString) {
+            NSWorkspace.shared.open(url)
+        }
+
         completionHandler()
         exit(0)
     }

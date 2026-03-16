@@ -11,6 +11,7 @@ struct NotificationSpec: Sendable {
     let sound: String?
     let groupID: String?
     let contentImageURL: URL?
+    let openURL: URL?
 }
 
 struct DeliveredItem: Sendable {
@@ -94,6 +95,10 @@ actor Notifier {
             if let attachment = try? await Self.createImageAttachment(from: imageURL) {
                 content.attachments = [attachment]
             }
+        }
+
+        if let openURL = spec.openURL {
+            content.userInfo["openURL"] = openURL.absoluteString
         }
 
         // Replace existing notification with the same group ID
@@ -312,6 +317,7 @@ struct NotifierArgs {
     var remove: String? = nil
     var list: String? = nil
     var contentImage: String? = nil
+    var open: String? = nil
     var terminalAlert: Bool = false
     var terminalAlertColor: String = "red"
 
@@ -352,6 +358,9 @@ struct NotifierArgs {
             case "--content-image":
                 i += 1; guard i < args.count else { missing(arg) }
                 opts.contentImage = args[i]
+            case "--open":
+                i += 1; guard i < args.count else { missing(arg) }
+                opts.open = args[i]
             case "--terminal-alert":
                 opts.terminalAlert = true
             case "--terminal-alert-color":
@@ -385,6 +394,9 @@ struct NotifierArgs {
           --subtitle <text>          Subtitle
           --content-image <path|URL> Image to display in the notification (local file or remote URL)
           --sound <name>             Sound name (e.g., Glass) or 'default'. See /System/Library/Sounds.
+
+        ACTIONS
+          --open <URL>               URL to open when notification is clicked
 
         GROUPING
           --group <id>               Notifications with the same ID replace each other
@@ -497,13 +509,16 @@ enum MainFlow {
             }
         }
 
+        let openURL = options.open.flatMap { URL(string: $0) }
+
         let spec = NotificationSpec(
             message: message,
             title: options.title,
             subtitle: options.subtitle,
             sound: options.sound,
             groupID: options.group,
-            contentImageURL: contentImageURL
+            contentImageURL: contentImageURL,
+            openURL: openURL
         )
 
         try await notifier.requestAuthorization()

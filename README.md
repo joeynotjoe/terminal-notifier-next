@@ -47,6 +47,7 @@ echo "msg" | terminal-notifier-next [options]
 | `--subtitle <text>` | Subtitle |
 | `--content-image <path\|URL>` | Image to display in the notification (local file or remote URL) |
 | `--sound <name>` | Sound name (e.g. `Glass`) or `default`. See `/System/Library/Sounds`. |
+| `--open <URL>` | URL to open when notification is clicked |
 | `--group <id>` | Notifications with the same ID replace each other |
 | `--remove <id\|ALL>` | Remove delivered notification(s) |
 | `--list <id\|ALL>` | List delivered notifications as JSON |
@@ -71,6 +72,9 @@ terminal-notifier-next --message "Screenshot saved" --content-image ~/Desktop/sc
 
 # With a content image (remote URL)
 terminal-notifier-next --message "Check this out" --content-image https://example.com/image.jpg
+
+# Open URL when clicked
+terminal-notifier-next --message "Build passed" --open "https://github.com/user/repo/actions/runs/123"
 
 # Pipe output directly
 make build 2>&1 | tail -1 | terminal-notifier-next --title "Make"
