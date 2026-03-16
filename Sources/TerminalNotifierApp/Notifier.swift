@@ -91,8 +91,11 @@ actor Notifier {
 
         // Attach content image if provided
         if let imageURL = spec.contentImageURL {
-            if let attachment = try? await Self.createImageAttachment(from: imageURL) {
+            do {
+                let attachment = try await Self.createImageAttachment(from: imageURL)
                 content.attachments = [attachment]
+            } catch {
+                fputs("terminal-notifier-next: content-image error: \(error.localizedDescription)\n", stderr)
             }
         }
 
@@ -160,15 +163,14 @@ actor Notifier {
     }
 
     private static func createImageAttachment(from url: URL) async throws -> UNNotificationAttachment {
-        let fileURL: URL
+        // Copy to temp: UNNotificationAttachment may delete the file passed to it
+        let tempDir = FileManager.default.temporaryDirectory
+        let fileName = url.lastPathComponent.isEmpty ? "notification-image.png" : url.lastPathComponent
+        let destinationURL = tempDir.appendingPathComponent(UUID().uuidString + "-" + fileName)
 
         if url.isFileURL {
-            fileURL = url
+            try FileManager.default.copyItem(at: url, to: destinationURL)
         } else {
-            let tempDir = FileManager.default.temporaryDirectory
-            let fileName = url.lastPathComponent.isEmpty ? "notification-image.png" : url.lastPathComponent
-            let destinationURL = tempDir.appendingPathComponent(UUID().uuidString + "-" + fileName)
-
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 let task = URLSession.shared.downloadTask(with: url) { localURL, _, error in
                     if let error = error {
@@ -188,8 +190,8 @@ actor Notifier {
                 }
                 task.resume()
             }
-            fileURL = destinationURL
         }
+        let fileURL = destinationURL
 
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             throw NotifierError.deliveryFailed("Image file not found: \(fileURL.path)")
