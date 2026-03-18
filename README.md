@@ -47,6 +47,7 @@ echo "msg" | terminal-notifier-next [options]
 | `--subtitle <text>` | Subtitle |
 | `--content-image <path\|URL>` | Image to display in the notification (local file or remote URL) |
 | `--sound <name>` | Sound name (e.g. `Glass`) or `default`. See `/System/Library/Sounds`. |
+| `--reply <placeholder>` | Add text input field; user's response is printed to stdout |
 | `--group <id>` | Notifications with the same ID replace each other |
 | `--remove <id\|ALL>` | Remove delivered notification(s) |
 | `--list <id\|ALL>` | List delivered notifications as JSON |
@@ -81,6 +82,13 @@ terminal-notifier-next --group myapp --message "Step 2 complete"  # replaces ste
 
 # Flash the terminal window when a long job finishes
 sleep 60 && terminal-notifier-next --message "Done" --terminal-alert
+
+# Get text input from notification (waits for user response)
+terminal-notifier-next --message "Build finished" --reply "Name this build:"
+# User types "release-v1" → prints "release-v1" to stdout
+
+# Capture the reply in a variable
+BUILD_NAME=$(terminal-notifier-next --message "Build done" --reply "Build name:")
 
 # List and remove notifications
 terminal-notifier-next --list ALL

@@ -11,6 +11,8 @@ struct NotificationSpec: Sendable {
     let sound: String?
     let groupID: String?
     let contentImageURL: URL?
+    let openURL: URL?
+    let replyPlaceholder: String?
 }
 
 struct DeliveredItem: Sendable {
@@ -76,6 +78,10 @@ actor Notifier {
             break
         }
 
+        if let placeholder = spec.replyPlaceholder {
+            registerReplyCategory(placeholder: placeholder)
+        }
+
         let content = UNMutableNotificationContent()
         content.title = spec.title
         content.body = spec.message
@@ -87,6 +93,10 @@ actor Notifier {
         }
         if let groupID = spec.groupID {
             content.threadIdentifier = groupID
+        }
+
+        if let placeholder = spec.replyPlaceholder {
+            content.categoryIdentifier = "REPLY_\(placeholder.hash)"
         }
 
         // Attach content image if provided
@@ -119,6 +129,27 @@ actor Notifier {
 
         // Wait for delivery — UNUserNotificationCenter has no didDeliver callback
         try? await Task.sleep(nanoseconds: 900_000_000)
+    }
+
+    private func registerReplyCategory(placeholder: String) {
+        let categoryID = "REPLY_\(placeholder.hash)"
+
+        let replyAction = UNTextInputNotificationAction(
+            identifier: "REPLY",
+            title: "Reply",
+            options: [],
+            textInputButtonTitle: "Send",
+            textInputPlaceholder: placeholder
+        )
+
+        let category = UNNotificationCategory(
+            identifier: categoryID,
+            actions: [replyAction],
+            intentIdentifiers: [],
+            options: []
+        )
+
+        center.setNotificationCategories([category])
     }
 
     func remove(groupID: String) async {
@@ -312,6 +343,7 @@ struct NotifierArgs {
     var remove: String? = nil
     var list: String? = nil
     var contentImage: String? = nil
+    var reply: String? = nil
     var terminalAlert: Bool = false
     var terminalAlertColor: String = "red"
 
@@ -352,6 +384,9 @@ struct NotifierArgs {
             case "--content-image":
                 i += 1; guard i < args.count else { missing(arg) }
                 opts.contentImage = args[i]
+            case "--reply":
+                i += 1; guard i < args.count else { missing(arg) }
+                opts.reply = args[i]
             case "--terminal-alert":
                 opts.terminalAlert = true
             case "--terminal-alert-color":
@@ -385,6 +420,9 @@ struct NotifierArgs {
           --subtitle <text>          Subtitle
           --content-image <path|URL> Image to display in the notification (local file or remote URL)
           --sound <name>             Sound name (e.g., Glass) or 'default'. See /System/Library/Sounds.
+
+        ACTIONS
+          --reply <placeholder>      Add text input field; user's response is printed to stdout
 
         GROUPING
           --group <id>               Notifications with the same ID replace each other
@@ -503,11 +541,17 @@ enum MainFlow {
             subtitle: options.subtitle,
             sound: options.sound,
             groupID: options.group,
-            contentImageURL: contentImageURL
+            contentImageURL: contentImageURL,
+            openURL: nil,
+            replyPlaceholder: options.reply
         )
 
         try await notifier.requestAuthorization()
         try await notifier.deliver(spec)
+
+        if options.reply != nil {
+            return
+        }
         exit(0)
     }
 
